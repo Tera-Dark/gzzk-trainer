@@ -41,7 +41,8 @@ interface Props {
   item: LoadedQ
   index: number
   total: number
-  selected: string | null
+  /** 单选题传字母；多选题传字母数组 */
+  selected: string | string[] | null
   graded: Grade | null
   onSelect: (k: string) => void
   onReveal: () => void
@@ -72,6 +73,7 @@ export function QuestionView({
   // 只有题干写明多选、或题库标了 multi 才算多选；不能因为缺答案键就说成多选。
   // 多选题和缺答案键的题都只能看完答案自己判。
   const isMulti = isChoice && (q.multi === true || (!q.answerKey && looksMulti(q.stem)))
+  const selArr = selected == null ? [] : Array.isArray(selected) ? selected : [selected]
   const showAnswer = revealed || answered
   const ansRef = useRef<HTMLDivElement>(null)
   const wasRevealed = useRef(false)
@@ -119,7 +121,7 @@ export function QuestionView({
         <div className="opts">
           {q.options.map((o) => {
             const cls = ['opt']
-            const isSel = selected === o.k
+            const isSel = selArr.includes(o.k)
             if (!isMulti && (answered || revealed)) {
               if (o.k === q.answerKey) cls.push('right')
               else if (isSel) cls.push('wrong')
@@ -135,6 +137,12 @@ export function QuestionView({
           })}
         </div>
       ) : null}
+
+      {isMulti && !showAnswer && (
+        <div className="linkBtn" style={{ cursor: 'default' }}>
+          多选题：可以勾选多个选项，选完点下方「看参考答案」自己判定
+        </div>
+      )}
 
       {!isChoice && !showAnswer && (
         <div style={{ marginTop: 14 }}>
@@ -152,7 +160,7 @@ export function QuestionView({
             className={`answerBox ${graded === 'right' ? 'good' : graded === 'wrong' ? 'bad' : ''}`}
           >
             <div className="lbl">
-              {isMulti ? '参考答案' : isChoice && selected === q.answerKey ? '答对了' : isChoice ? '正确答案' : '参考答案'}
+              {isMulti ? '参考答案' : isChoice && selArr[0] === q.answerKey ? '答对了' : isChoice ? '正确答案' : '参考答案'}
             </div>
             <Md
               src={

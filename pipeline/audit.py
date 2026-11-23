@@ -215,6 +215,19 @@ def main() -> int:
                     if body.rstrip().endswith("|"):
                         leak_bits["选项尾部残留表格竖线"].append(qid)
                 key = q.get("answerKey")
+                if opts and all(
+                    norm(o.get("md") or "") == (o.get("k") or "") for o in opts
+                ):
+                    warn("Q25", f"{qid} 选项全部只剩字母，真内容疑在题干表格里")
+                for a, b in zip(opts, opts[1:]):
+                    ta = norm(a.get("md") or "")
+                    tb = norm(b.get("md") or "")
+                    if ta and ta[-1] not in "。；;：:！？!?…）)．." and re.match(r"[A-F]、", tb):
+                        warn("Q26", f"{qid} 选项 {a.get('k')} 疑被「{tb[0]}、」切开：{ta[:20]!r}")
+                for o in opts:
+                    body = o.get("md") or ""
+                    if re.search(r"^\s*#+\s|注意事项|闭卷作答|</?(?:table|tbody|tr|td)\b", body, re.M):
+                        warn("Q28", f"{qid} 选项 {o.get('k')} 含版面残片")
                 if key:
                     if key not in keys:
                         err("Q12", f"{qid} answerKey={key!r} 不在选项 {keys} 内")
@@ -260,6 +273,8 @@ def main() -> int:
                     for m in U_TAG.finditer(text):
                         if TONE.search(m.group(1)):
                             leak_bits["语文下划线残留带调拼音"].append(qid)
+            if ans and re.search(r"^\s*#+\s|注意事项|闭卷作答|</?(?:table|tbody|tr|td)\b", ans, re.M):
+                warn("Q27", f"{qid} answer 里混入版面残片：{ans.strip()[:30]!r}")
             if ANALYSIS_HEAD.match(analysis):
                 info("Q18", f"{qid} analysis 仍以【解析】类抬头开头")
             if analysis and len(analysis) > 40 and norm(analysis)[:40] in norm(stem):

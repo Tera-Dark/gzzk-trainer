@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Grade } from '../lib/types'
 import type { LoadedQ } from '../lib/data'
-import { QuestionView } from '../components/QuestionView'
+import { QuestionView, looksMulti } from '../components/QuestionView'
 import * as db from '../lib/db'
 import { go } from '../ui'
 
@@ -29,7 +29,7 @@ const XP_RETRY = 2
 export function QuizScreen({ title, subtitle, items, mode, startIndex = 0, onExit, onRestart, tag, inputMode, onFinish, trackLast }: Props) {
   const [queue, setQueue] = useState<LoadedQ[]>(() => items.slice(Math.min(startIndex, Math.max(0, items.length - 1))))
   const [idx, setIdx] = useState(0)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | string[] | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [graded, setGraded] = useState<Grade | null>(null)
   const [done, setDone] = useState(false)
@@ -177,8 +177,23 @@ export function QuizScreen({ title, subtitle, items, mode, startIndex = 0, onExi
     }
   }
 
+  // 多选题（「正确的两项」这类）：先勾选多项，再自己点「看参考答案」判定
+  const isMultiQ =
+    !!item &&
+    item.q.type === 'choice' &&
+    item.q.options.length >= 2 &&
+    (item.q.multi === true || (!item.q.answerKey && looksMulti(item.q.stem)))
+  const picked = Array.isArray(selected) ? selected : []
+
   const onSelect = (k: string) => {
     if (graded || !item) return
+    if (isMultiQ) {
+      setSelected((cur) => {
+        const arr = Array.isArray(cur) ? cur : []
+        return arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k].sort()
+      })
+      return
+    }
     setSelected(k)
     if (!item.q.answerKey) {
       setRevealed(true)
@@ -330,7 +345,11 @@ export function QuizScreen({ title, subtitle, items, mode, startIndex = 0, onExi
             >
               跳过
             </button>
-            {item.q.type === 'choice' && item.q.answerKey ? (
+            {isMultiQ ? (
+              <button className="btn primary" style={{ flex: 1 }} onClick={() => setRevealed(true)}>
+                {picked.length ? `看参考答案（已选 ${picked.length} 项）` : '看参考答案'}
+              </button>
+            ) : item.q.type === 'choice' && item.q.answerKey ? (
               <button
                 className="btn primary"
                 style={{ flex: 1 }}

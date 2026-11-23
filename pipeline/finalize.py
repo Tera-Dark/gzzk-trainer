@@ -440,6 +440,14 @@ PAYLOAD = re.compile(r"故(?:答案|填)\s*(?:为|是)?\s*[:：]\s*")
 MARKS = "①②③④⑤⑥⑦⑧⑨⑩"
 
 
+# 图片的 alt/title 里带着学科网水印，是纯噪声
+WATERMARK_ATTR = re.compile(r'\s(?:alt|title)="[^"]*(?:教育资源|zxxk|学科网|教学资源下载)[^"]*"', re.I)
+
+
+def strip_watermark(s: str) -> str:
+    return WATERMARK_ATTR.sub("", s) if s else s
+
+
 def clean_option_text(v: str) -> str:
     """去掉选项里的表格/段落标签残渣，只留下题目本身要显示的词句"""
     if not v:
@@ -545,6 +553,300 @@ def fix_options(q: dict, other_stems: list[str]) -> tuple[int, str]:
 
     changed = q["options"] != original
     return (1 if changed else 0), leak_text
+
+
+# ---------- 表格型选项 / 选项字母被吃 / 版面残片 ----------
+
+TABLE_SEP = re.compile(r"^:?-{2,}:?$")
+CELL_LETTER = re.compile(r"^[A-F]$")
+RAW_CELL = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", re.S | re.I)
+RAW_ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
+# 选项尾部吞进去的下一题/下一节/考场须知
+OPT_TAIL_JUNK = re.compile(
+    r"\n[ \t]*(?:#+\s|注意事项|闭卷作答|第[ⅠⅡ]卷|非选择题[（(]|\d{1,2}\s*[．.]\s*\S)"
+    r"|\*\*\s*第[一二三四]节|\*\*\s*[一二三四]、|据此完成(?:下面|下列)小题"
+)
+# 整个选项就是别的题/版面残渣
+OPT_JUNK_HEAD = re.compile(r"^(?:注意事项|闭卷作答|第[ⅠⅡ]卷|非选择题[（(])")
+# 答案对照行「②④ B.①④ C.①③ D.②③」
+OPT_ANSWER_CMP = re.compile(r"^[①-⑩]{2}\s*[A-F]\s*[.．]")
+# 答案字段里混进来的版面：markdown 标题、考场须知、表格标签
+ANS_JUNK = re.compile(r"\n[ \t]*(?:#+\s|注意事项|闭卷作答|</?(?:table|tbody|tr|td)\b)")
+# 答案其实是「（1）…（2）…」的多小问
+SUBQ_ANS = re.compile(r"[（(]\s*1\s*[）)]|①")
+TERMINAL = "。；;：:！？!?…）)．."
+OPT_JUNK_MARK = re.compile(r"#+\s|注意事项|闭卷作答|</?(?:table|tbody|tr|td)\b")
+
+
+def _md_cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _cell_text(cells: list[str]) -> str:
+    parts = []
+    for c in cells:
+        t = clean_option_text(c)
+        if t and not TABLE_SEP.match(t.strip()):
+            parts.append(t)
+    return "，".join(parts)
+
+
+def _reletter(q: dict, keep: list[dict], key_text: str | None) -> None:
+    """重排选项字母，并按原文把答案键搬到新字母上；找不到就清空交给自评"""
+    q["options"] = [
+        {"k": "ABCDEF"[i], "md": o.get("md") or "", "html": o.get("html") or ""}
+        for i, o in enumerate(keep[:6])
+    ]
+    if key_text is None:
+        return
+    new = next((o["k"] for o in q["options"] if clean_option_text(o["md"]) == key_text), None)
+    q["answerKey"] = new
+    if not new:
+        q["answer"] = ""
+        q["answerHtml"] = ""
+
+
+def table_options(q: dict) -> int:
+    """原卷把选项排成表格：把表格行还原成选项，并把表头和表格从题干里去掉"""
+    if q.get("type") != "choice":
+        return 0
+    opts = q.get("options") or []
+    if len(opts) < 2:
+        return 0
+    letters = [str(o.get("k") or "").strip() for o in opts]
+    bodies = [re.sub(r"<[^>]+>", "", str(o.get("md") or "")).strip().split("\n")[0].strip() for o in opts]
+    if bodies != letters:
+        return 0  # 只在「选项只剩字母」时动手
+    stem = q.get("stem") or ""
+
+    # ① markdown 管道表
+    lines = stem.split("\n")
+    rows = []
+    for i, ln in enumerate(lines):
+        if not ln.strip().startswith("|"):
+            continue
+        cells = _md_cells(ln)
+        if not cells or all(TABLE_SEP.match(c) for c in cells if c):
+            continue
+        rows.append((i, cells))
+    picked = [(i, c) for i, c in rows if CELL_LETTER.match(c[0])]
+    if len(picked) >= 2 and [c[0] for _, c in picked] == letters[: len(picked)]:
+        new = [{"k": c[0], "md": _cell_text(c[1:]), "html": _cell_text(c[1:])} for _, c in picked]
+        if all(o["md"] for o in new):
+            cut = {i for i, _ in picked}
+            for i in list(cut):
+                j = i - 1
+                while j >= 0 and j not in cut and lines[j].strip().startswith("|"):
+                    cells = _md_cells(lines[j])
+                    if all(TABLE_SEP.match(c) for c in cells if c) or "选项" in lines[j] or not cells[0]:
+                        cut.add(j)
+                        j -= 1
+                    else:
+                        break
+            q["options"] = new
+            q["stem"] = re.sub(r"\n{3,}", "\n\n", "\n".join(l for i, l in enumerate(lines) if i not in cut)).strip()
+            if q.get("stemHtml"):
+                q["stemHtml"] = q["stem"]
+            return 1
+
+    # ①b 选项挤在一行：| A溶解 | B过滤 | C蒸发 | D转移 |，上一行是配图
+    for j, ln in enumerate(lines):
+        if not ln.strip().startswith("|"):
+            continue
+        cells = _md_cells(ln)
+        if len(cells) < 3:
+            continue
+        labs = [re.match(r"^([A-F])\s*(.+)$", c) for c in cells]
+        if not all(labs) or [m.group(1) for m in labs] != letters[: len(cells)]:
+            continue
+        imgs = _md_cells(lines[j - 1]) if j > 0 and lines[j - 1].strip().startswith("|") else []
+        new = []
+        for i, m in enumerate(labs):
+            t = m.group(2).strip()
+            if i < len(imgs) and "![](" in imgs[i]:
+                t = imgs[i].strip() + t
+            new.append({"k": m.group(1), "md": t, "html": t})
+        cut = {j}
+        k = j - 1
+        while k >= 0 and lines[k].strip().startswith("|"):
+            cells_k = _md_cells(lines[k])
+            if all(TABLE_SEP.match(c) for c in cells_k if c) or "![](" in lines[k]:
+                cut.add(k)
+                k -= 1
+            else:
+                break
+        q["options"] = new
+        q["stem"] = re.sub(r"\n{3,}", "\n\n", "\n".join(l for i, l in enumerate(lines) if i not in cut)).strip()
+        if q.get("stemHtml"):
+            q["stemHtml"] = q["stem"]
+        return 1
+
+    # ② 题干里的 HTML 表格（化学实验题常见）
+    for m in re.finditer(r"<table\b.*?</table>", stem, re.S | re.I):
+        rows2 = []
+        for r in RAW_ROW.finditer(m.group(0)):
+            cells = [c.strip() for c in RAW_CELL.findall(r.group(1))]
+            if cells:
+                rows2.append(cells)
+        got = []
+        for cells in rows2:
+            if CELL_LETTER.match(re.sub(r"<[^>]+>", "", cells[0]).strip()) and len(cells) >= 2:
+                got.append((re.sub(r"<[^>]+>", "", cells[0]).strip(), "，".join(
+                    x.strip() for x in cells[1:] if re.sub(r"<[^>]+>", "", x).strip()
+                )))
+        if len(got) >= 2 and [k for k, _ in got] == letters[: len(got)]:
+            new = [{"k": k, "md": t, "html": t} for k, t in got]
+            q["options"] = new
+            q["stem"] = (stem[: m.start()] + stem[m.end() :]).strip()
+            q["stem"] = re.sub(r"\n{3,}", "\n\n", q["stem"])
+            if q.get("stemHtml"):
+                q["stemHtml"] = q["stem"]
+            return 1
+    return 0
+
+
+def merge_letter_split(q: dict) -> int:
+    """「碳酸乙烯酯中C、H、O…」里的 C、被当成选项标记切开：前项没句末标点、后项以「大写字母、」开头"""
+    if q.get("type") != "choice":
+        return 0
+    opts = [
+        {"k": o.get("k"), "md": o.get("md") or "", "html": o.get("html") or ""} for o in (q.get("options") or [])
+    ]
+    if not 3 <= len(opts) <= 6:
+        return 0
+    changed = 0
+    i = 0
+    while i < len(opts) - 1:
+        cur = clean_option_text(opts[i]["md"])
+        nxt = clean_option_text(opts[i + 1]["md"])
+        # 前项是同一个「碳酸乙烯酯中」式子谱的前缀（后一道选项也以它开头）才合并，
+        # 否则「属于无机化合物」这种完整的短句会被误合并
+        tail3 = clean_option_text(opts[i + 2]["md"]) if i + 2 < len(opts) else ""
+        if (
+            len(cur) <= 20
+            and cur[-1:]
+            and cur[-1] not in TERMINAL
+            and re.match(r"^[A-Z]、", nxt)
+            and tail3.startswith(cur)
+        ):
+            merged = cur + (opts[i + 1]["k"] or "") + "、" + nxt
+            opts[i]["md"] = opts[i]["html"] = merged
+            del opts[i + 1]
+            changed = 1
+            continue
+        i += 1
+    if not changed:
+        return 0
+    key = (q.get("answerKey") or "").strip().upper()
+    key_text = next((clean_option_text(o["md"]) for o in opts if o["k"] == key), None)
+    _reletter(q, opts, key_text)
+    return 1
+
+
+def trim_option_junk(q: dict) -> int:
+    """选项尾部吞进去的下一题/考场须知切掉；整个选项是别人的内容就截断"""
+    if q.get("type") != "choice":
+        return 0
+    opts = [
+        {"k": o.get("k"), "md": o.get("md") or "", "html": o.get("html") or ""} for o in (q.get("options") or [])
+    ]
+    if not opts:
+        return 0
+    key = (q.get("answerKey") or "").strip().upper()
+    key_text = next((clean_option_text(o["md"]) for o in opts if o["k"] == key), None)
+    keep: list[dict] = []
+    changed = 0
+    trimmed: dict[str, str] = {}
+    for o in opts:
+        v = o["md"]
+        if OPT_JUNK_HEAD.match(v.strip()) or OPT_ANSWER_CMP.match(v.strip()):
+            changed = 1
+            break  # 这个选项和它后面的都属于别的题/版面残渣
+        m = OPT_TAIL_JUNK.search(v)
+        if m:
+            v = v[: m.start()].rstrip()
+            changed = 1
+        if not v.strip():
+            changed = 1
+            break
+        o["md"] = o["html"] = v
+        trimmed[o["k"]] = clean_option_text(v)
+        keep.append(o)
+    if not changed:
+        return 0
+    if len(keep) >= 2:
+        _reletter(q, keep, trimmed.get(key, key_text))
+    else:
+        q["options"] = []
+        q["answerKey"] = None
+    return 1
+
+
+def trim_answer(q: dict) -> int:
+    """答案字段里混进的下一页/表格标签/考场须知：只保留本题答案那一段"""
+    a = q.get("answer") or ""
+    m = ANS_JUNK.search(a)
+    if not m:
+        return 0
+    keep = a[: m.start()].rstrip()
+    if not keep:
+        return 0
+    q["answer"] = keep
+    if q.get("answerHtml"):
+        q["answerHtml"] = keep
+    return 1
+
+
+def _strip_opts_in_stem(q: dict) -> None:
+    """题干里已经把选项文字排了一遍（A. … B. …）：改成选择题后从题干里切掉"""
+    stem = q.get("stem") or ""
+    opts = q.get("options") or []
+    if not stem or not opts:
+        return
+    probe = re.sub(r"\s+", "", clean_option_text(opts[0].get("md") or ""))[:16]
+    if len(probe) < 2 or probe not in re.sub(r"\s+", "", stem):
+        return
+    m = re.search(r"(?m)^\s*A\s*[.．、]\s*\S", stem)
+    if not m:
+        # 同一行里夹着选项：「（ ） A<img …/> 16°C B. 30°C」
+        esc = re.escape(clean_option_text(opts[0].get("md") or "")[:10])
+        m = re.search(
+            r"(?<![A-Za-z])A\s*[.．、]?\s*(?:<img[^>]*>\s*|!\[[^\]]*\]\([^)]*\)\s*)*" + esc, stem
+        )
+    if not m:
+        return
+    cut = stem[: m.start()].rstrip()
+    if len(cut) < 8:
+        return
+    q["stem"] = cut
+    if q.get("stemHtml"):
+        q["stemHtml"] = cut
+
+
+def fix_type(q: dict) -> int:
+    """题型错判：带真选项、答案就是一个选项字母的「填空/解答题」改回选择题"""
+    opts = q.get("options") or []
+    if not opts:
+        return 0
+    if q.get("type") == "choice":
+        return 0
+    ans = (q.get("answer") or "").strip()
+    keys = {o.get("k") for o in opts}
+    if len(opts) >= 3 and re.fullmatch(r"[A-F]", ans) and ans in keys:
+        q["type"] = "choice"
+        q["answerKey"] = ans
+        _strip_opts_in_stem(q)
+        return 1
+    # 答案是整段答案块（「37. C 38. D …」）：选项是真的，改回选择题，答案键留给答案表
+    block = {int(m.group(1)): m.group(2) for m in ANSWER_PAIR.finditer(ans)}
+    no = q.get("no")
+    if len(opts) >= 3 and len(block) >= 2 and block.get(no) in keys:
+        q["type"] = "choice"
+        q["answerKey"] = block[no]
+        _strip_opts_in_stem(q)
+        return 1
+    q["options"] = []
+    return 1
 
 
 def paper_answer_map(paper: dict) -> tuple[dict[int, str], set[int]]:
@@ -661,16 +963,26 @@ def main() -> None:
     # 抽取残渣修复：选项拆分 / 答案块回收 / 答案键校正（要在写 index 之前）
     fixed_opts = 0
     tuned_keys = 0
+    table_opts = 0
+    merged = 0
+    trimmed = 0
+    ans_trimmed = 0
+    retyped = 0
     for paper in papers:
         amap, strong = paper_answer_map(paper)
         stems = [re.sub(r"\s+", "", q.get("stem") or "") for q in paper["questions"]]
         for k, q in enumerate(paper["questions"]):
             others = stems[:k] + stems[k + 1 :]
+            table_opts += table_options(q)
             changed, leak = fix_options(q, others)
             fixed_opts += changed
             if leak and not q.get("analysis"):
                 q["analysis"] = leak.strip()
                 q["analysisHtml"] = q["analysis"]
+            merged += merge_letter_split(q)
+            trimmed += trim_option_junk(q)
+            retyped += fix_type(q)
+            trimmed += trim_option_junk(q)
             tuned_keys += apply_answer_map(q, amap, strong)
 
     flat = []
@@ -687,11 +999,19 @@ def main() -> None:
                     if c.get(fld):
                         c[fld] = strip_empty_tables(scrub_pinyin(c[fld]))
         for q in paper["questions"]:
+            for fld in ("stem", "stemHtml", "analysis", "analysisHtml"):
+                if q.get(fld):
+                    q[fld] = strip_watermark(q[fld])
+            for o in q.get("options") or []:
+                for fld in ("md", "html"):
+                    if o.get(fld):
+                        o[fld] = strip_watermark(o[fld])
             for fld in ("stem", "stemHtml"):
                 if q.get(fld):
                     q[fld] = strip_empty_tables(scrub_pinyin(q[fld]) if subject == "chinese" else q[fld])
             leaks += scrub_question(q)
             scrub_option_noise(q)
+            ans_trimmed += trim_answer(q)
             repair_answer_key(q)
             mark_multi(q)
             q["tags"] = tags_for(q, subject)
@@ -775,6 +1095,10 @@ def main() -> None:
     print(f"papers={len(index['papers'])}/{len(papers)} questions={len(flat)}")
     print(f"  擦掉题干/材料里的答案泄露 {leaks} 处")
     print(f"  选项拆分修复 {fixed_opts} 题，答案键校正 {tuned_keys} 题，从解析里补回答案 {recovered} 题")
+    print(
+        f"  表格型选项还原 {table_opts} 题，选项字母合并 {merged} 题，选项尾部残渣 {trimmed} 题，"
+        f"答案版面残片 {ans_trimmed} 题，题型错判 {retyped} 题"
+    )
     if dropped:
         print(f"  丢掉抽取残渣 {len(dropped)} 条:", "，".join(dropped))
     if flagged:
