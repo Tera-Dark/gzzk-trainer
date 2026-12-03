@@ -1,0 +1,15 @@
+// 国内打包 Android APK 专用 Gradle 阿里云镜像配置
+// 用法：./gradlew --init-script ../scripts/android-init-mirrors.gradle assembleRelease
+allprojects {
+    buildscript {
+        repositories {
+            maven { url 'https://maven.aliyun.com/repository/google' }
+            maven { url 'https://maven.aliyun.com/repository/public' }
+            maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        }
+    }
+    repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+    }
+}

@@ -1,0 +1,319 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "DM Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  /* 60% 主画布与 30% 结构表面 */
+  --surface-canvas: #F5F5F7;
+  --surface-primary: #FFFFFF;
+  --surface-secondary: #FBFBFD;
+  --surface-grouped: #ECECF0;
+  --surface-elevated: #FFFFFF;
+
+  /* 四级语义文字透明度 */
+  --label-primary: #1D1D1F;
+  --label-secondary: rgba(29, 29, 31, 0.66);
+  --label-tertiary: rgba(29, 29, 31, 0.44);
+  --label-quaternary: rgba(29, 29, 31, 0.22);
+
+  /* 发丝分隔线 */
+  --separator-hairline: rgba(0, 0, 0, 0.08);
+  --separator-strong: rgba(0, 0, 0, 0.14);
+
+  /* 10% 单一强调色与状态语义色 */
+  --accent: #0071E3;
+  --accent-hover: #0077ED;
+  --accent-tint: rgba(0, 113, 227, 0.10);
+  --semantic-green: #248A3D;
+  --semantic-green-tint: rgba(36, 138, 61, 0.11);
+  --semantic-amber: #B25000;
+  --semantic-amber-tint: rgba(178, 80, 0, 0.11);
+  --semantic-red: #D70015;
+  --semantic-red-tint: rgba(215, 0, 21, 0.10);
+
+  /* Liquid Glass 功能浮层材质（仅用于侧栏/顶栏/浮层，严禁用于内容卡片） */
+  --material-ultrathin: rgba(255, 255, 255, 0.50);
+  --material-thin: rgba(255, 255, 255, 0.68);
+  --material-regular: rgba(255, 255, 255, 0.78);
+  --material-thick: rgba(255, 255, 255, 0.90);
+  --material-border: rgba(255, 255, 255, 0.55);
+
+  /* 克制物理阴影（仅用于浮层与激活滑块） */
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0.5px 1px rgba(0, 0, 0, 0.04);
+  --shadow-sheet: 0 16px 40px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.05);
+
+  /* 同心圆角基准 */
+  --radius-control: 8px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+
+  /* Apple 物理曲线回退 */
+  --ease-apple-snappy: cubic-bezier(0.2, 0, 0, 1);
+  --ease-apple-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --surface-canvas: #0B0B0D;
+  --surface-primary: #161618;
+  --surface-secondary: #1C1C1E;
+  --surface-grouped: #262629;
+  --surface-elevated: #2C2C2E;
+
+  --label-primary: #F5F5F7;
+  --label-secondary: rgba(245, 245, 247, 0.70);
+  --label-tertiary: rgba(245, 245, 247, 0.46);
+  --label-quaternary: rgba(245, 245, 247, 0.22);
+
+  --separator-hairline: rgba(255, 255, 255, 0.10);
+  --separator-strong: rgba(255, 255, 255, 0.18);
+
+  --accent: #0A84FF;
+  --accent-hover: #409CFF;
+  --accent-tint: rgba(10, 132, 255, 0.18);
+  --semantic-green: #30D158;
+  --semantic-green-tint: rgba(48, 209, 88, 0.16);
+  --semantic-amber: #FF9F0A;
+  --semantic-amber-tint: rgba(255, 159, 10, 0.16);
+  --semantic-red: #FF453A;
+  --semantic-red-tint: rgba(255, 69, 58, 0.16);
+
+  --material-ultrathin: rgba(28, 28, 30, 0.48);
+  --material-thin: rgba(28, 28, 30, 0.64);
+  --material-regular: rgba(28, 28, 30, 0.78);
+  --material-thick: rgba(36, 36, 38, 0.90);
+  --material-border: rgba(255, 255, 255, 0.12);
+
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sheet: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: var(--surface-canvas);
+  color: var(--label-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background-color: var(--surface-canvas);
+  color: var(--label-primary);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button, a, [role="button"], [role="tab"], [role="radio"] {
+  touch-action: manipulation;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.dark body {
+  letter-spacing: 0.006em;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.apple-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Liquid Glass 功能浮层：仅用于导航侧栏、顶部栏、底部导航、答题反馈浮层 */
+.apple-liquid-glass {
+  background-color: var(--material-regular);
+  backdrop-filter: saturate(160%) blur(26px);
+  -webkit-backdrop-filter: saturate(160%) blur(26px);
+  border-color: var(--material-border);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.45), 0 8px 28px rgba(0, 0, 0, 0.06);
+}
+
+.dark .apple-liquid-glass {
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.apple-focus:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* 题目与解析富文本（Markdown + KaTeX + 扫描图/公式图） */
+.exam-md {
+  color: var(--label-primary);
+  font-size: 15.5px;
+  line-height: 1.72;
+  word-break: break-word;
+}
+
+.exam-md p {
+  margin: 0 0 0.75em 0;
+}
+
+.exam-md p:last-child {
+  margin-bottom: 0;
+}
+
+.exam-md h3, .exam-md h4 {
+  font-weight: 600;
+  margin: 1.15em 0 0.5em 0;
+  color: var(--label-primary);
+  letter-spacing: -0.01em;
+}
+
+.exam-md ul, .exam-md ol {
+  margin: 0.5em 0 0.9em 0;
+  padding-left: 1.35em;
+}
+
+.exam-md li {
+  margin: 0.3em 0;
+}
+
+.exam-md blockquote {
+  margin: 0.85em 0;
+  padding: 0.65em 1em;
+  border-radius: 10px;
+  background-color: var(--surface-canvas);
+  color: var(--label-secondary);
+}
+
+.exam-md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  vertical-align: middle;
+}
+
+.exam-md img.eq {
+  display: inline-block;
+  vertical-align: -0.22em;
+  border-radius: 0;
+  margin: 0 2px;
+}
+
+/* 暗色模式下适配白底黑字公式与示意图 */
+.dark .exam-md img.eq {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+
+.dark .exam-md img:not(.eq):not(.scan-page) {
+  background-color: #ffffff;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.exam-md .blank-box {
+  display: inline-block;
+  min-width: 4.5em;
+  border-bottom: 1.5px solid var(--label-secondary);
+  margin: 0 3px;
+  vertical-align: baseline;
+}
+
+.exam-md .tableWrap {
+  overflow-x: auto;
+  margin: 0.85em 0;
+  border-radius: 10px;
+  border: 1px solid var(--separator-hairline);
+}
+
+.exam-md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-md th, .exam-md td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--separator-hairline);
+  border-right: 1px solid var(--separator-hairline);
+  text-align: left;
+}
+
+.exam-md th:last-child, .exam-md td:last-child {
+  border-right: none;
+}
+
+.exam-md tr:last-child td {
+  border-bottom: none;
+}
+
+.exam-md th {
+  background-color: var(--surface-canvas);
+  font-weight: 600;
+}
+
+/* 答案比对高亮（字符级 LCS Diff） */
+mark.diff-miss {
+  background-color: var(--semantic-amber-tint);
+  color: var(--semantic-amber);
+  padding: 0 2px;
+  border-radius: 4px;
+  text-decoration: line-through;
+}
+
+ins.diff-lack {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  color: var(--semantic-red);
+  font-weight: 600;
+}
+
+/* 无障碍降级三件套：减弱动态、降低透明度、增强对比度 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .apple-liquid-glass {
+    background-color: var(--surface-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: var(--separator-strong);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --label-secondary: rgba(29, 29, 31, 0.86);
+    --separator-hairline: rgba(0, 0, 0, 0.24);
+    --separator-strong: rgba(0, 0, 0, 0.38);
+  }
+  .dark {
+    --label-secondary: rgba(245, 245, 247, 0.88);
+    --separator-hairline: rgba(255, 255, 255, 0.28);
+    --separator-strong: rgba(255, 255, 255, 0.42);
+  }
+}

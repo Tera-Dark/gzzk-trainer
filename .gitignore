@@ -1,40 +1,40 @@
-# 依赖与构建产物
+# Dependencies & Build
 node_modules/
-app/dist/
-app/tsconfig.tsbuildinfo
-__pycache__/
-*.pyc
+build/
+dist/
+release/
+coverage/
 
-# 内容分发包（由 pipeline/publish.py 生成，可随时重建）
-content/
-
-# 原始真题 docx（体积大，修改题库时再单独放回来）
-广州/
-
-# 本地环境与临时文件
-.env
-.env.*
+# Environment & Secrets
+.env*
 !.env.example
-.cloud-attachments/
+*.keystore
+*.jks
+*.p12
+
+# Android / Capacitor build artifacts
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+
+# Tooling & OS
+.playwright-cli/
+.aistudio/
 .DS_Store
 Thumbs.db
 *.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
 
-# 审计报告（pipeline/audit.py 生成，可随时重跑）
+# Raw exam papers & local pipeline artifacts
+广州/
+content/
+pipeline/__pycache__/
 pipeline/audit-report.txt
+*.tsbuildinfo
 
-# 本地预览截图
-screenshot-*.png
 
-# Android 构建产物与本地环境
-app/android/.gradle/
-app/android/build/
-app/android/app/build/
-app/android/local.properties
-app/android/app/src/main/assets/public/
-app/android/app/src/main/assets/capacitor.config.json
-
-# 打包出来的安装包
-release/
-*.apk
-*.aab

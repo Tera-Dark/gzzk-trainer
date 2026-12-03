@@ -1,0 +1,6 @@
+{
+  "name": "穗考 · 广州中考真题训练台",
+  "description": "面向广州中考生的现代闯关式全科真题训练平台，收录 2017–2026 年 66 套全科真题与解析，融合间隔重复复习、手写比对与限时模考。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
